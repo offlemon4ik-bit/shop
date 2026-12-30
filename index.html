@@ -1,0 +1,95 @@
+<!doctype html><html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--y:#ffd800;--bg:#000;--card:#17140acc;--line:#ffd80055}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:#fff;font:600 16px system-ui,sans-serif;padding:12px 14px 100px}
+canvas{position:fixed;inset:0;z-index:-1}
+img{width:100%;border-radius:18px;border:1px solid var(--line)}
+header{display:flex;justify-content:space-between;align-items:center;margin:14px 0}
+button,input{font:inherit;color:#fff;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;width:100%}
+header button{width:auto;padding:8px 14px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.g3{grid-template-columns:repeat(3,1fr)}
+.big{font-size:44px;display:block}
+small{display:block;color:#ccc;font-weight:400;margin-top:4px}
+.on{border:2px solid var(--y);background:#3a3200}
+.go{background:var(--y);color:#000;margin-top:12px}
+section{display:none}section.show{display:block}
+input{margin-top:10px}
+nav{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px}
+nav button{background:#17140a}
+</style></head><body>
+<canvas id="c"></canvas>
+<img src="banner.jpg" alt="oflemon stars">
+<header><h2 id="title">Каталог</h2><button id="mus">🔇 Музика</button></header>
+<audio id="au" src="music.mp3" loop></audio>
+
+<section id="home" class="show"><div class="g">
+<button data-go="stars"><span class="big">⭐️</span>Зірки<small>0.82 ₴ за зірку</small></button>
+<button data-go="gifts"><span class="big">🎁</span>Подарунки<small>від 15.3 ₴</small></button>
+</div></section>
+
+<section id="stars"><div class="g g3" id="packs"></div>
+<input id="qty" type="number" inputmode="numeric" value="100" aria-label="Кількість зірок"></section>
+
+<section id="gifts"><div class="g" id="list"></div></section>
+
+<div id="buy" hidden>
+<div class="g"><button id="me" class="on">Собі</button><button id="fr">Другу</button></div>
+<input id="user" placeholder="@юзернейм друга" hidden>
+<button class="go" id="go"></button></div>
+
+<nav><button data-go="home">🛍 Магазин</button><button id="help">🎧 Підтримка</button></nav>
+<script>
+const tg=window.Telegram.WebApp;tg.ready();tg.expand();
+const $=id=>document.getElementById(id);
+const GIFTS=[["💝","Сердечко",15.3],["🧸","Ведмедик",15.3],["🎁","Коробка",23.5],["🌹","Троянда",23.5],["🎂","Торт",44],["💐","Букет",44],["🚀","Ракета",44],["🏆","Кубок",85],["💍","Каблучка",85],["💎","Камінь",85]];
+let tab="home",gift=null,friend=false;
+[50,100,250,500,1000,2500,3300,5000,10000].forEach(n=>{
+ const b=document.createElement("button");b.dataset.n=n;
+ b.innerHTML=n+"<small>"+Math.round(n*82)/100+" ₴</small>";
+ b.onclick=()=>{$("qty").value=n;draw()};$("packs").append(b)});
+GIFTS.forEach((g,i)=>{
+ const b=document.createElement("button");
+ b.innerHTML=`<span class="big">${g[0]}</span>${g[1]}<small>${g[2]} ₴</small>`;
+ b.onclick=()=>{gift=i;draw()};$("list").append(b)});
+function draw(){
+ const n=+$("qty").value;
+ [...$("packs").children].forEach(b=>b.classList.toggle("on",+b.dataset.n===n));
+ [...$("list").children].forEach((b,i)=>b.classList.toggle("on",i===gift));
+ $("buy").hidden=tab==="home";
+ $("me").classList.toggle("on",!friend);$("fr").classList.toggle("on",friend);
+ $("user").hidden=!friend;
+ const ok=tab==="stars"?Number.isInteger(n)&&n>=50&&n<=100000:gift!==null;
+ $("go").disabled=!ok;
+ $("go").textContent=ok?"Замовити за "+(tab==="stars"?Math.round(n*82)/100:GIFTS[gift][2])+" ₴":tab==="stars"?"Від 50 до 100 000 зірок":"Обери подарунок";
+}
+document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{
+ tab=b.dataset.go;
+ document.querySelectorAll("section").forEach(s=>s.classList.toggle("show",s.id===tab));
+ $("title").textContent={home:"Каталог",stars:"Купити зірки",gifts:"Подарунки"}[tab];
+ scrollTo(0,0);draw()});
+$("me").onclick=()=>{friend=false;draw()};
+$("fr").onclick=()=>{friend=true;draw()};
+$("qty").oninput=draw;
+$("go").onclick=()=>{
+ const u=friend?$("user").value.trim().replace(/^@/,""):"";
+ if(friend&&!/^\w{4,32}$/.test(u))return tg.showAlert("Напиши юзернейм друга");
+ tg.sendData(JSON.stringify({type:tab,value:tab==="stars"?+$("qty").value:gift,user:u}));
+};
+$("help").onclick=()=>tg.openTelegramLink("https://t.me/oflemon");
+$("mus").onclick=()=>{const a=$("au");
+ if(a.paused)a.play().then(()=>$("mus").textContent="🔊 Музика").catch(()=>tg.showAlert("Додай файл music.mp3"));
+ else{a.pause();$("mus").textContent="🔇 Музика"}};
+// анімація: зірки, що падають
+const c=$("c"),x=c.getContext("2d");
+const fit=()=>{c.width=innerWidth;c.height=innerHeight};fit();onresize=fit;
+const S=Array.from({length:60},()=>[Math.random(),Math.random(),Math.random()*2+.5]);
+const still=matchMedia("(prefers-reduced-motion: reduce)").matches;
+(function f(){x.clearRect(0,0,c.width,c.height);x.fillStyle="#ffd800";
+ S.forEach(s=>{s[1]=(s[1]+s[2]/2000)%1;x.beginPath();x.arc(s[0]*c.width,s[1]*c.height,s[2],0,7);x.fill()});
+ if(!still)requestAnimationFrame(f)})();
+draw();
+</script></body></html>
